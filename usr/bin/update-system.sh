@@ -16,25 +16,53 @@ if ! getent hosts deb.debian.org >/dev/null 2>&1; then
 fi
 
 RESOLV="$ROOT/etc/resolv.conf"
-RESOLV_BAK="$ROOT/etc/resolv.conf.kebian-bak"
+RESOLV_BAK=""
+RESOLV_TMP=""
 POLICY="$ROOT/usr/sbin/policy-rc.d"
 HAD_RESOLV=0
+INSTALLED_RESOLV=0
 MADE_POLICY=0
 
 cleanup() {
-    [ "$MADE_POLICY" = 1 ] && rm -f "$POLICY"
-    rm -f "$RESOLV"
+    [ "$MADE_POLICY" = 1 ] && rm -f -- "$POLICY"
+    [ -n "$RESOLV_TMP" ] && rm -f -- "$RESOLV_TMP"
+    [ "$INSTALLED_RESOLV" = 1 ] && rm -f -- "$RESOLV"
     if [ "$HAD_RESOLV" = 1 ]; then
-        mv -f "$RESOLV_BAK" "$RESOLV"
+        mv -f -- "$RESOLV_BAK" "$RESOLV"
     fi
 }
 trap cleanup EXIT
 
-# DNS dentro del chroot (resolv.conf del target puede ser symlink roto)
-if [ -e "$RESOLV" ] || [ -L "$RESOLV" ]; then
-    mv -f "$RESOLV" "$RESOLV_BAK" && HAD_RESOLV=1
+# Prepara el DNS en un temporal para no reemplazar el archivo original si falla la copia.
+RESOLV_TMP=$(mktemp "$ROOT/etc/.resolv.conf.kebian.XXXXXX") || {
+    echo "update-system: no se pudo crear un temporal para resolv.conf, omitiendo"
+    exit 0
+}
+if ! cp -L /etc/resolv.conf "$RESOLV_TMP"; then
+    echo "update-system: no se pudo copiar resolv.conf, omitiendo"
+    exit 0
 fi
-cp -L /etc/resolv.conf "$RESOLV" 2>/dev/null
+chmod 644 "$RESOLV_TMP"
+
+# Guarda el archivo original con un nombre único, incluso si es un symlink roto.
+if [ -e "$RESOLV" ] || [ -L "$RESOLV" ]; then
+    RESOLV_BAK=$(mktemp "$ROOT/etc/.resolv.conf.kebian-backup.XXXXXX") || {
+        echo "update-system: no se pudo respaldar resolv.conf, omitiendo"
+        exit 0
+    }
+    rm -f -- "$RESOLV_BAK"
+    if ! mv -- "$RESOLV" "$RESOLV_BAK"; then
+        echo "update-system: no se pudo mover resolv.conf, omitiendo"
+        exit 0
+    fi
+    HAD_RESOLV=1
+fi
+if ! mv -- "$RESOLV_TMP" "$RESOLV"; then
+    echo "update-system: no se pudo instalar el resolv.conf temporal, omitiendo"
+    exit 0
+fi
+RESOLV_TMP=""
+INSTALLED_RESOLV=1
 
 # Evitar que apt intente arrancar/reiniciar servicios dentro del chroot
 if [ ! -e "$POLICY" ]; then

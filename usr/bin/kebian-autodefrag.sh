@@ -11,16 +11,32 @@ is_rotational() {
     lsblk -rsno ROTA "$1" 2>/dev/null | grep -qx '1'
 }
 
-# Agrega cada opción de una lista (separada por comas) si no está ya presente
-add_opts() {
-    local opts="$1" new="$2" o key
-    for o in ${new//,/ }; do
-        key="${o%%=*}"
-        if ! [[ ",$opts," == *",$key,"* || ",$opts," == *",$key="* ]]; then
-            opts="$opts,$o"
-        fi
+# Sustituye las opciones de almacenamiento por el perfil correspondiente al disco.
+set_storage_opts() {
+    local opts="$1" profile="$2" option key result=""
+    local -a options
+
+    IFS=',' read -r -a options <<< "$opts"
+    for option in "${options[@]}"; do
+        key="${option%%=*}"
+        case "$key" in
+            autodefrag|ssd|nossd|ssd_spread|discard|nodiscard)
+                continue
+                ;;
+        esac
+        [ -n "$option" ] && result="${result:+$result,}$option"
     done
-    echo "$opts"
+
+    case "$profile" in
+        rotational)
+            result="${result:+$result,}autodefrag"
+            ;;
+        solid-state)
+            result="${result:+$result,}ssd,discard=async"
+            ;;
+    esac
+
+    printf '%s\n' "$result"
 }
 
 TMP=$(mktemp)
@@ -49,10 +65,10 @@ while IFS= read -r line || [ -n "$line" ]; do
     fi
 
     if is_rotational "$DEV"; then
-        NEWOPTS=$(add_opts "$OPTS" "autodefrag")
+        NEWOPTS=$(set_storage_opts "$OPTS" rotational)
         echo "$MNT en $DEV: HDD -> autodefrag"
     else
-        NEWOPTS=$(add_opts "$OPTS" "ssd,discard=async")
+        NEWOPTS=$(set_storage_opts "$OPTS" solid-state)
         echo "$MNT en $DEV: SSD/NVMe -> ssd,discard=async"
     fi
 
