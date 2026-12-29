@@ -9,8 +9,8 @@ if [ -z "$ROOT" ] || [ ! -d "$ROOT/etc/apt" ]; then
     exit 0
 fi
 
-# Sin internet no hay nada que actualizar
-if ! getent hosts deb.debian.org >/dev/null 2>&1; then
+# Sin resolver el host de conectividad de KebianOS no hay nada que actualizar
+if ! getent hosts ping.kebianos.com >/dev/null 2>&1; then
     echo "update-system: sin conexión, omitiendo actualización"
     exit 0
 fi
