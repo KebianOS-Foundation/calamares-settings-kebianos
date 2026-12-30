@@ -21,3 +21,4 @@ install:
 simulated: 
 	make build
 	apt install -s ./*.deb
+
