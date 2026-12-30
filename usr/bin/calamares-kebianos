@@ -7,7 +7,7 @@ BOOT=$(grep -o "boot=live" /proc/cmdline)
 
 if grep -o "boot=live" /proc/cmdline; then
 	echo "Es live, Comenzando configuracion"
-	cp /usr/share/applications/install.desktop $DESKTOP
+	cp /usr/share/applications/install.desktop $DESKTOP/install.desktop
 	chmod +x $DESKTOP/install.desktop
 	cp /usr/bin/kwalletrc $USER/.config
 else echo "No es live, no se inicia nada"
